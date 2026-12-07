@@ -107,6 +107,35 @@ async function fetchWP<T>(endpoint: string): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+const PROJECT_LINK_FALLBACKS: Record<
+  string,
+  { github_url?: string; live_demo_url?: string }
+> = {
+  'ai-employee-digital-twin': {
+    github_url: 'https://github.com/pranjal01singh/AI-digital-twin',
+    live_demo_url: 'https://ai-digital-twin-self.vercel.app',
+  },
+};
+
+function applyProjectLinkFallbacks(project: WPProject): WPProject {
+  const fallback = PROJECT_LINK_FALLBACKS[project.slug];
+  if (!fallback) return project;
+
+  const currentGithub = project.acf?.github_url?.trim();
+  const currentLive = project.acf?.live_demo_url?.trim();
+
+  if (currentGithub && currentLive) return project;
+
+  return {
+    ...project,
+    acf: {
+      ...project.acf,
+      github_url: currentGithub || fallback.github_url || '',
+      live_demo_url: currentLive || fallback.live_demo_url || '',
+    },
+  };
+}
+
 async function resolveSecondaryImageUrl(project: WPProject): Promise<string | undefined> {
   const secondary = project.acf?.secondary_image;
   if (!secondary) return undefined;
@@ -133,9 +162,12 @@ export async function getPortfolioData(): Promise<PortfolioData> {
   ]);
 
   const projects = await Promise.all(
-    rawProjects.map(async (project) => {
-      const secondary_image_url = await resolveSecondaryImageUrl(project);
-      return secondary_image_url ? { ...project, secondary_image_url } : project;
+    rawProjects.map(async (raw) => {
+      const withLinks = applyProjectLinkFallbacks(raw);
+      const secondary_image_url = await resolveSecondaryImageUrl(withLinks);
+      return secondary_image_url
+        ? { ...withLinks, secondary_image_url }
+        : withLinks;
     })
   );
 
@@ -154,18 +186,22 @@ export async function getProfile(): Promise<WPProfile | null> {
 }
 
 export async function getProjects(): Promise<WPProject[]> {
-  return fetchWP<WPProject[]>('/project?_embed');
+  const rawProjects = await fetchWP<WPProject[]>('/project?_embed');
+  return rawProjects.map(applyProjectLinkFallbacks);
 }
 
 export async function getProjectBySlug(slug: string): Promise<WPProject | null> {
   const projects = await fetchWP<WPProject[]>(
     `/project?slug=${encodeURIComponent(slug)}&_embed`
   );
-  const project = projects[0] || null;
-  if (!project) return null;
+  const raw = projects[0] || null;
+  if (!raw) return null;
 
-  const secondary_image_url = await resolveSecondaryImageUrl(project);
-  return secondary_image_url ? { ...project, secondary_image_url } : project;
+  const withLinks = applyProjectLinkFallbacks(raw);
+  const secondary_image_url = await resolveSecondaryImageUrl(withLinks);
+  return secondary_image_url
+    ? { ...withLinks, secondary_image_url }
+    : withLinks;
 }
 
 export function getProjectImages(project: WPProject): string[] {

@@ -9,6 +9,10 @@ const nextConfig: NextConfig = {
         protocol: "https",
         hostname: "pranjal-portfolio-cms.local",
       },
+      {
+        protocol: "https",
+        hostname: "dev-pranjal-portfolio-cms.pantheonsite.io",
+      },
     ],
   },
   experimental: {
